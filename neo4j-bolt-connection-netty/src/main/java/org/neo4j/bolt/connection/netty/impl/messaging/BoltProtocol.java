@@ -152,6 +152,17 @@ public interface BoltProtocol {
         return CompletableFuture.failedStage(new BoltUnsupportedFeatureException("logon not supported"));
     }
 
+    default CompletionStage<Void> observe(
+            Connection connection,
+            long messages,
+            String traceparent,
+            String tracestate,
+            MessageHandler<Void> handler,
+            ValueFactory valueFactory,
+            BoltExchangeObservation observation) {
+        return CompletableFuture.failedStage(new BoltUnsupportedFeatureException("observe not supported"));
+    }
+
     /**
      * Returns the protocol version. It can be used for version specific error messages.
      * @return the protocol version.
