@@ -37,6 +37,7 @@ public final class BoltProtocolVersions {
     public static final BoltProtocolVersion V5_8 = new BoltProtocolVersion(5, 8);
     public static final BoltProtocolVersion V6_0 = new BoltProtocolVersion(6, 0);
     public static final BoltProtocolVersion V6_1 = new BoltProtocolVersion(6, 1);
+    public static final BoltProtocolVersion V6_2 = new BoltProtocolVersion(6, 2);
 
     public static final Set<BoltProtocolVersion> V3_0_TO_V4_2 = Set.of(V3_0, V4_0, V4_1, V4_2);
     public static final Set<BoltProtocolVersion> V4_3_TO_V4_4 = Set.of(V4_3, V4_4);

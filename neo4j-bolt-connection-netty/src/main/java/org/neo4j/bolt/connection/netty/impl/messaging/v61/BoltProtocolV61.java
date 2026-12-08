@@ -19,9 +19,9 @@ package org.neo4j.bolt.connection.netty.impl.messaging.v61;
 import org.neo4j.bolt.connection.BoltProtocolVersion;
 import org.neo4j.bolt.connection.netty.impl.messaging.BoltProtocol;
 import org.neo4j.bolt.connection.netty.impl.messaging.MessageFormat;
-import org.neo4j.bolt.connection.netty.impl.messaging.v58.BoltProtocolV58;
+import org.neo4j.bolt.connection.netty.impl.messaging.v6.BoltProtocolV6;
 
-public class BoltProtocolV61 extends BoltProtocolV58 {
+public class BoltProtocolV61 extends BoltProtocolV6 {
     public static final BoltProtocolVersion VERSION = new BoltProtocolVersion(6, 1);
     public static final BoltProtocol INSTANCE = new BoltProtocolV61();
 
