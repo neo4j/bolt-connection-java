@@ -38,6 +38,8 @@ public final class ValueEncoderFactory {
             return new ValueEncoderImplV6();
         } else if (BoltProtocolVersions.V6_1.equals(version)) {
             return new ValueEncoderImplV61();
+        } else if (BoltProtocolVersions.V6_2.equals(version)) {
+            return new ValueEncoderImplV61();
         }
         throw new IllegalArgumentException("Unknown version: " + version);
     }

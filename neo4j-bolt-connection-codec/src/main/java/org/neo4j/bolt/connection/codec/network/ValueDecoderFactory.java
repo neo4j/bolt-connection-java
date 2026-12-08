@@ -41,6 +41,8 @@ public final class ValueDecoderFactory {
             return new ValueDecoderImplV6(valueFactory);
         } else if (BoltProtocolVersions.V6_1.equals(version)) {
             return new ValueDecoderImplV61(valueFactory);
+        } else if (BoltProtocolVersions.V6_2.equals(version)) {
+            return new ValueDecoderImplV61(valueFactory);
         }
         throw new IllegalArgumentException("Unknown version: " + version);
     }

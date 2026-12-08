@@ -75,6 +75,7 @@ import org.neo4j.bolt.connection.summary.CommitSummary;
 import org.neo4j.bolt.connection.summary.DiscardSummary;
 import org.neo4j.bolt.connection.summary.LogoffSummary;
 import org.neo4j.bolt.connection.summary.LogonSummary;
+import org.neo4j.bolt.connection.summary.ObserveSummary;
 import org.neo4j.bolt.connection.summary.PullSummary;
 import org.neo4j.bolt.connection.summary.ResetSummary;
 import org.neo4j.bolt.connection.summary.RollbackSummary;
@@ -170,13 +171,41 @@ public final class BoltConnectionImpl implements BoltConnection {
             ResponseHandler handler, CompletableFuture<Void> flushFuture, ImmutableObservation parentObservation) {
         if (connection.isOpen()) {
             var flushStage = CompletableFuture.<Void>completedStage(null);
+            var propagationContext = new ObservePropagationContext();
             var observation = observationProvider.boltExchange(
                     parentObservation,
                     serverAddress.connectionHost(),
                     serverAddress.port(),
                     protocolVersion,
-                    (key, value) -> {});
-            var responseHandler = new ResponseHandleImpl(handler, messages.size(), observation);
+                    propagationContext::handle);
+
+            ResponseHandleImpl responseHandler;
+
+            if (propagationContext.traceparent() != null && supportsObserve()) {
+                var messagesNum = messages.size() + 1;
+                responseHandler = new ResponseHandleImpl(handler, messagesNum, observation);
+                protocol.observe(
+                        connection,
+                        messagesNum - 1,
+                        propagationContext.traceparent(),
+                        propagationContext.tracestate(),
+                        new MessageHandler<>() {
+                            @Override
+                            public void onError(Throwable throwable) {
+                                updateState(throwable);
+                                responseHandler.onError(throwable);
+                            }
+
+                            @Override
+                            public void onSummary(Void summary) {
+                                responseHandler.onObservationSummary(null);
+                            }
+                        },
+                        valueFactory,
+                        observation);
+            } else {
+                responseHandler = new ResponseHandleImpl(handler, messages.size(), observation);
+            }
 
             for (var message : messages) {
                 flushStage = flushStage.thenCompose(ignored -> writeMessage(responseHandler, message, observation));
@@ -203,6 +232,16 @@ public final class BoltConnectionImpl implements BoltConnection {
             });
         } else {
             throw new BoltServiceUnavailableException("Connection is closed");
+        }
+    }
+
+    private boolean supportsObserve() {
+        if (protocolVersion.getMajorVersion() > 6) {
+            return true;
+        } else if (protocolVersion.getMajorVersion() == 6) {
+            return protocolVersion.getMinorVersion() >= 2;
+        } else {
+            return false;
         }
     }
 
@@ -783,6 +822,13 @@ public final class BoltConnectionImpl implements BoltConnection {
             }
         }
 
+        public void onObservationSummary(ObserveSummary summary) {
+            if (!summariesFuture.isDone()) {
+                runIgnoringError(() -> delegate.onObserveSummary(summary));
+                handleSummary();
+            }
+        }
+
         @Override
         public void onIgnored() {
             if (!summariesFuture.isDone()) {
@@ -818,5 +864,25 @@ public final class BoltConnectionImpl implements BoltConnection {
 
     private static class RollbackSummaryImpl implements RollbackSummary {
         private static final RollbackSummary INSTANCE = new RollbackSummaryImpl();
+    }
+
+    private static class ObservePropagationContext {
+        private String traceparent;
+        private String tracestate;
+
+        public synchronized void handle(String key, String value) {
+            switch (key) {
+                case "traceparent" -> traceparent = value;
+                case "tracestate" -> tracestate = value;
+            }
+        }
+
+        public synchronized String traceparent() {
+            return traceparent;
+        }
+
+        public synchronized String tracestate() {
+            return tracestate;
+        }
     }
 }

@@ -22,6 +22,7 @@ import org.neo4j.bolt.connection.summary.CommitSummary;
 import org.neo4j.bolt.connection.summary.DiscardSummary;
 import org.neo4j.bolt.connection.summary.LogoffSummary;
 import org.neo4j.bolt.connection.summary.LogonSummary;
+import org.neo4j.bolt.connection.summary.ObserveSummary;
 import org.neo4j.bolt.connection.summary.PullSummary;
 import org.neo4j.bolt.connection.summary.ResetSummary;
 import org.neo4j.bolt.connection.summary.RollbackSummary;
@@ -79,6 +80,10 @@ public interface ResponseHandler {
     }
 
     default void onTelemetrySummary(TelemetrySummary summary) {
+        // ignored
+    }
+
+    default void onObserveSummary(ObserveSummary summary) {
         // ignored
     }
 
