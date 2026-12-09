@@ -149,7 +149,7 @@ public class ChunkAwareByteBufOutput implements WriteOutput<Void> {
     }
 
     private void startNewBuffer() {
-        var next = allocator.ioBuffer(BoltProtocolUtil.DEFAULT_MAX_OUTBOUND_CHUNK_SIZE_BYTES);
+        var next = allocator.ioBuffer(maxChunkSize);
         buffers.add(buf);
         buf = next;
     }
