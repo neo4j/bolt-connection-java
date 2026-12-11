@@ -163,22 +163,54 @@ public class NetworkConnection implements Connection {
     @Override
     public CompletionStage<Void> close() {
         var closeFuture = new CompletableFuture<Void>();
-        writeMessageInEventLoop(GoodbyeMessage.GOODBYE, new NoOpResponseHandler())
-                .thenCompose(ignored -> flush())
-                .whenComplete((ignored, throwable) -> {
-                    if (throwable == null) {
-                        setClosing(channel);
-                        this.channel.close().addListener((ChannelFutureListener) future -> {
-                            if (future.isSuccess()) {
-                                closeFuture.complete(null);
-                            } else {
-                                closeFuture.completeExceptionally(future.cause());
+        // Keep the flush and close in the same event-loop task as the write so that close does not depend
+        // on a second event-loop submission succeeding.
+        Runnable closeRunnable = () -> {
+            Throwable closeThrowable = null;
+            try {
+                setClosing(channel);
+                if (!messageDispatcher.fatalErrorOccurred()) {
+                    messageDispatcher.enqueue(new NoOpResponseHandler());
+                    var writeFuture = channel.writeAndFlush(GoodbyeMessage.GOODBYE);
+                    // Handle completed and pending writes uniformly without delaying close on a pending write.
+                    writeFuture.addListener((ChannelFutureListener) future -> {
+                        if (!future.isSuccess()) {
+                            var cause = future.cause();
+                            if (cause == null) {
+                                cause = new IllegalStateException("Unexpected state");
                             }
-                        });
-                    } else {
-                        closeFuture.completeExceptionally(throwable);
+                            closeFuture.completeExceptionally(cause);
+                        }
+                    });
+                }
+            } catch (Throwable throwable) {
+                closeThrowable = throwable;
+            }
+
+            var failure = closeThrowable;
+            this.channel.close().addListener((ChannelFutureListener) future -> {
+                if (failure != null) {
+                    closeFuture.completeExceptionally(failure);
+                } else if (future.isSuccess()) {
+                    closeFuture.complete(null);
+                } else {
+                    var cause = future.cause();
+                    if (cause == null) {
+                        cause = new IllegalStateException("Unexpected state");
                     }
-                });
+                    closeFuture.completeExceptionally(cause);
+                }
+            });
+        };
+        if (channel.eventLoop().inEventLoop()) {
+            closeRunnable.run();
+        } else {
+            try {
+                channel.eventLoop().execute(closeRunnable);
+            } catch (Throwable throwable) {
+                closeFuture.completeExceptionally(throwable);
+            }
+        }
         return closeFuture;
     }
 
