@@ -163,22 +163,42 @@ public class NetworkConnection implements Connection {
     @Override
     public CompletionStage<Void> close() {
         var closeFuture = new CompletableFuture<Void>();
-        writeMessageInEventLoop(GoodbyeMessage.GOODBYE, new NoOpResponseHandler())
-                .thenCompose(ignored -> flush())
-                .whenComplete((ignored, throwable) -> {
-                    if (throwable == null) {
-                        setClosing(channel);
-                        this.channel.close().addListener((ChannelFutureListener) future -> {
-                            if (future.isSuccess()) {
-                                closeFuture.complete(null);
-                            } else {
-                                closeFuture.completeExceptionally(future.cause());
-                            }
-                        });
-                    } else {
-                        closeFuture.completeExceptionally(throwable);
-                    }
-                });
+        Runnable closeRunnable = () -> {
+            Throwable closeThrowable = null;
+            try {
+                setClosing(channel);
+                if (!messageDispatcher.fatalErrorOccurred()) {
+                    messageDispatcher.enqueue(new NoOpResponseHandler());
+                    channel.writeAndFlush(GoodbyeMessage.GOODBYE).addListener((ChannelFutureListener) future -> {
+                        if (!future.isSuccess()) {
+                            closeFuture.completeExceptionally(future.cause());
+                        }
+                    });
+                }
+            } catch (Throwable throwable) {
+                closeThrowable = throwable;
+            }
+
+            var failure = closeThrowable;
+            channel.close().addListener((ChannelFutureListener) future -> {
+                if (failure != null) {
+                    closeFuture.completeExceptionally(failure);
+                } else if (future.isSuccess()) {
+                    closeFuture.complete(null);
+                } else {
+                    closeFuture.completeExceptionally(future.cause());
+                }
+            });
+        };
+        if (channel.eventLoop().inEventLoop()) {
+            closeRunnable.run();
+        } else {
+            try {
+                channel.eventLoop().execute(closeRunnable);
+            } catch (Throwable throwable) {
+                closeFuture.completeExceptionally(throwable);
+            }
+        }
         return closeFuture;
     }
 
