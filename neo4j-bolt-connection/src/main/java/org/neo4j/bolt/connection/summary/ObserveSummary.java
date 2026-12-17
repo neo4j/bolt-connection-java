@@ -16,5 +16,4 @@
  */
 package org.neo4j.bolt.connection.summary;
 
-public interface ObserveSummary {
-}
+public interface ObserveSummary {}

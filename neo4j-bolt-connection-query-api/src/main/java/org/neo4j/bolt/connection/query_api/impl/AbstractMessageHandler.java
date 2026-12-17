@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
+
 import org.neo4j.bolt.connection.GqlStatusError;
 import org.neo4j.bolt.connection.LoggingProvider;
 import org.neo4j.bolt.connection.ResponseHandler;
@@ -69,12 +70,14 @@ abstract class AbstractMessageHandler<T> implements MessageHandler<T> {
     public CompletionStage<T> exchange(ImmutableObservation parentObservation) {
         var builder = HttpRequest.newBuilder();
         var observationParameters = newHttpRequestBuilder(builder);
+        var propagationContext = new PropagationContextHandler();
         var observation = observationProvider.httpExchange(
                 parentObservation,
                 observationParameters.uri(),
                 observationParameters.method(),
                 observationParameters.uriTemplate(),
-                builder::header);
+                propagationContext::handle);
+        propagationContext.setHeaders(builder);
         var request = builder.build();
         observation.onHeaders(request.headers().map());
         log.log(System.Logger.Level.DEBUG, "Sending request %s".formatted(mapToString(request)));
@@ -161,4 +164,27 @@ abstract class AbstractMessageHandler<T> implements MessageHandler<T> {
 
     protected record Response(int statusCode, Map<String, List<String>> headers, String httpVersion)
             implements HttpExchangeObservation.Response {}
+
+    private static class PropagationContextHandler {
+        private static final String TRACEPARENT_HEADER = "traceparent";
+        private static final String TRACESTATE_HEADER = "tracestate";
+        private String traceparent;
+        private String tracestate;
+
+        public synchronized void handle(String key, String value) {
+            switch (key) {
+                case TRACEPARENT_HEADER -> traceparent = value;
+                case TRACESTATE_HEADER -> tracestate = value;
+            }
+        }
+
+        public synchronized void setHeaders(HttpRequest.Builder builder) {
+            if (traceparent != null) {
+                builder.setHeader(TRACEPARENT_HEADER, traceparent);
+                if (tracestate != null) {
+                    builder.setHeader(TRACESTATE_HEADER, tracestate);
+                }
+            }
+        }
+    }
 }
